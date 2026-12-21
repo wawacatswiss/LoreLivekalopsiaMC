@@ -86,7 +86,7 @@ public class CanonHeartItem extends Item {
 
     @Override
     public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
-        int maxLives = ModConfig.get().maxLives;
+        int maxLives = com.lorelivekalopsia.client.ClientLoreState.getMaxLives();
         tooltip.add(Text.literal("An essence of canon existence.").formatted(Formatting.GRAY, Formatting.ITALIC));
         tooltip.add(Text.literal("Right-click to restore ").formatted(Formatting.YELLOW)
                 .append(Text.literal("+1 Canon Life").formatted(Formatting.GREEN))

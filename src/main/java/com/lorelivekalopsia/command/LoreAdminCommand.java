@@ -17,7 +17,6 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
-import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 
@@ -62,35 +61,43 @@ public class LoreAdminCommand {
     }
 
     private static int executeSetLives(ServerCommandSource source, Collection<ServerPlayerEntity> targets, int lives) {
+        int max = ModConfig.get().maxLives;
         for (ServerPlayerEntity player : targets) {
             PlayerLoreManager.setCanonLives(player, lives);
-            player.sendMessage(
-                    Text.literal("An admin set your Canon Lives to ").formatted(Formatting.YELLOW)
-                            .append(Text.literal(String.valueOf(lives)).formatted(Formatting.RED))
-                            .append(Text.literal(".").formatted(Formatting.YELLOW)),
-                    false
-            );
+            int actual = PlayerLoreManager.getPlayerData(player).getCanonLives();
+            tellLivesChanged(player, Text.literal("An admin set your Canon Lives to ").formatted(Formatting.YELLOW)
+                    .append(Text.literal(String.valueOf(actual)).formatted(Formatting.RED))
+                    .append(Text.literal(".").formatted(Formatting.YELLOW)));
+            if (lives > max) {
+                source.sendMessage(clampMessage(player, max, lives));
+            }
         }
         source.sendMessage(Text.literal("Updated Canon Lives for " + targets.size() + " player(s).").formatted(Formatting.GREEN));
         return targets.size();
     }
 
     private static int executeAddLife(ServerCommandSource source, Collection<ServerPlayerEntity> targets, int amount) {
+        int max = ModConfig.get().maxLives;
         int changed = 0;
         for (ServerPlayerEntity player : targets) {
+            int before = PlayerLoreManager.getPlayerData(player).getCanonLives();
             if (!PlayerLoreManager.addCanonLives(player, amount)) {
                 continue;
             }
             changed++;
+            int gained = PlayerLoreManager.getPlayerData(player).getCanonLives() - before;
             player.sendMessage(
                     Text.literal("An admin granted you ").formatted(Formatting.GREEN)
-                            .append(Text.literal("+" + amount + " Canon Life(s)").formatted(Formatting.RED))
+                            .append(Text.literal("+" + gained + " Canon Life(s)").formatted(Formatting.RED))
                             .append(Text.literal("!").formatted(Formatting.GREEN)),
                     false
             );
             player.playSound(SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 1.0f, 1.0f);
+            if (before + amount > max) {
+                source.sendMessage(clampMessage(player, max, before + amount));
+            }
         }
-        source.sendMessage(Text.literal("Added " + amount + " life(s) to " + changed + " player(s).").formatted(Formatting.GREEN));
+        source.sendMessage(Text.literal("Added life(s) to " + changed + " player(s).").formatted(Formatting.GREEN));
         return changed;
     }
 
@@ -99,26 +106,39 @@ public class LoreAdminCommand {
             PlayerLoreData data = PlayerLoreManager.getPlayerData(player);
             int newLives = Math.max(0, data.getCanonLives() - amount);
             PlayerLoreManager.setCanonLives(player, newLives);
-            player.sendMessage(
-                    Text.literal("An admin removed ").formatted(Formatting.RED)
-                            .append(Text.literal(amount + " Canon Life(s)").formatted(Formatting.YELLOW))
-                            .append(Text.literal(" from you.").formatted(Formatting.RED)),
-                    false
-            );
+            tellLivesChanged(player, Text.literal("An admin removed ").formatted(Formatting.RED)
+                    .append(Text.literal(amount + " Canon Life(s)").formatted(Formatting.YELLOW))
+                    .append(Text.literal(" from you.").formatted(Formatting.RED)));
         }
-        source.sendMessage(Text.literal("Removed " + amount + " life(s) from " + targets.size() + " player(s).").formatted(Formatting.GREEN));
+        source.sendMessage(Text.literal("Removed life(s) from " + targets.size() + " player(s).").formatted(Formatting.GREEN));
         return targets.size();
+    }
+
+    /** Tells the player, and sends them to Limbo right away if they just hit 0 lives. */
+    private static void tellLivesChanged(ServerPlayerEntity player, Text message) {
+        player.sendMessage(message, false);
+        if (PlayerLoreManager.getPlayerData(player).getCanonLives() <= 0) {
+            PlayerLoreManager.handlePlayerRespawn(player);
+        }
+    }
+
+    private static Text clampMessage(ServerPlayerEntity player, int max, int tried) {
+        return Text.literal("Set " + player.getName().getString() + " to " + max + " because " + tried
+                + " can't fit in " + max).formatted(Formatting.YELLOW);
     }
 
     private static int executeRevive(ServerCommandSource source, Collection<GameProfile> targets) {
         int revived = 0;
         int queued = 0;
         for (GameProfile profile : targets) {
-            PlayerLoreManager.ReviveResult result = PlayerLoreManager.revive(source.getServer(), profile, false, source.getName());
+            PlayerLoreManager.ReviveResult result = PlayerLoreManager.revive(source.getServer(), profile, true, source.getName());
             switch (result) {
                 case REVIVED -> revived++;
                 case QUEUED -> queued++;
-                case NOT_IN_LIMBO -> source.sendError(Text.literal(profile.getName() + " is offline and not in Limbo."));
+                case NOT_IN_LIMBO -> {
+                    String name = profile.getName() != null ? profile.getName() : profile.getId().toString();
+                    source.sendError(Text.literal(name + " isn't in Limbo (did you get the right player?)"));
+                }
             }
         }
         source.sendMessage(Text.literal("Revived " + revived + " player(s)"
@@ -140,7 +160,10 @@ public class LoreAdminCommand {
         config.limboZ = player.getZ();
         config.limboYaw = player.getYaw();
         config.limboPitch = player.getPitch();
-        ModConfig.save();
+        if (!ModConfig.save()) {
+            source.sendError(Text.literal("Limbo set for this session, but the config file could not be saved. Check the server log."));
+            return 0;
+        }
 
         source.sendMessage(Text.literal(String.format("Limbo location set to current pos: (%.1f, %.1f, %.1f) in %s",
                 config.limboX, config.limboY, config.limboZ, config.limboDimension)).formatted(Formatting.GREEN));
@@ -156,7 +179,10 @@ public class LoreAdminCommand {
         config.limboZ = pos.z;
         config.limboYaw = 0.0f;
         config.limboPitch = 0.0f;
-        ModConfig.save();
+        if (!ModConfig.save()) {
+            source.sendError(Text.literal("Limbo set for this session, but the config file could not be saved. Check the server log."));
+            return 0;
+        }
 
         source.sendMessage(Text.literal(String.format("Limbo location set to: (%.1f, %.1f, %.1f) in %s",
                 config.limboX, config.limboY, config.limboZ, config.limboDimension)).formatted(Formatting.GREEN));

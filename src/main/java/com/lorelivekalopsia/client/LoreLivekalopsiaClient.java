@@ -16,9 +16,11 @@ public class LoreLivekalopsiaClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.SYNC_LORE_S2C, (client, handler, buf, responseSender) -> {
             boolean mode = buf.readBoolean();
             int lives = buf.readInt();
+            int maxLives = buf.readInt();
             client.execute(() -> {
                 ClientLoreState.setLoreMode(mode);
                 ClientLoreState.setCanonLives(lives);
+                ClientLoreState.setMaxLives(maxLives);
             });
         });
 

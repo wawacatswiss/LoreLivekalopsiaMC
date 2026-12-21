@@ -1,6 +1,5 @@
 package com.lorelivekalopsia.client;
 
-import com.lorelivekalopsia.config.ModConfig;
 import com.lorelivekalopsia.util.LoreDisplay;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
@@ -17,7 +16,7 @@ public class LoreHudOverlay implements HudRenderCallback {
 
         if (ClientLoreState.isLoreMode()) {
             int lives = ClientLoreState.getCanonLives();
-            int maxLives = ModConfig.get().maxLives;
+            int maxLives = ClientLoreState.getMaxLives();
             Text hearts = LoreDisplay.getHeartsText(lives, maxLives);
             drawContext.drawTextWithShadow(client.textRenderer, hearts, 6, 6, 0xFFFFFF);
         }

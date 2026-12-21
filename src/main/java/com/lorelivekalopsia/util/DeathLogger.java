@@ -55,7 +55,7 @@ public final class DeathLogger {
         try {
             JsonObject body = new JsonObject();
             body.addProperty("username", "Canon Log");
-            body.addProperty("content", discord.length() > 2000 ? discord.substring(0, 2000) : discord);
+            body.addProperty("content", truncate(discord, 2000));
             JsonObject mentions = new JsonObject();
             mentions.add("parse", new com.google.gson.JsonArray());
             body.add("allowed_mentions", mentions);
@@ -75,6 +75,14 @@ public final class DeathLogger {
         } catch (IllegalArgumentException e) {
             LoreLivekalopsia.LOGGER.warn("deathWebhookUrl in the config is not a valid URL; skipping webhook.");
         }
+    }
+
+    private static String truncate(String s, int max) {
+        if (s.length() <= max) {
+            return s;
+        }
+        int end = Character.isHighSurrogate(s.charAt(max - 1)) ? max - 1 : max;
+        return s.substring(0, end);
     }
 
     private static String escape(String s) {
